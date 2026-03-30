@@ -1,0 +1,122 @@
+<html>
+  <head>
+    <title>Chat</title>
+    <style>
+      input {
+        display: block;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        height: 400px;
+        overflow-y: auto;
+        border: 1px solid #ccc;
+        padding: 10px;
+      }
+      li {
+        margin: 5px 0;
+        padding: 5px;
+        background-color: #f0f0f0;
+        border-radius: 3px;
+      }
+      li.system {
+        background-color: #ffffcc;
+        color: #666;
+        font-style: italic;
+      }
+      #chatbox {
+        margin-top: 20px;
+      }
+      textarea {
+        width: 300px;
+        height: 60px;
+      }
+      .status {
+        margin-bottom: 10px;
+        padding: 5px;
+        background-color: #e0e0e0;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="status" id="status">Connecting...</div>
+    <ul id="messages"></ul>
+    <form id="chatbox">
+      <textarea placeholder="Type your message..."></textarea>
+      <input type="submit" value="Send" />
+    </form>
+    <script src="//ajax.googleapis.com/ajax/libs/jquery/1.11.1/jquery.min.js"></script>
+    <script>
+      $(function () {
+        var name = prompt("Enter your name:", "Anonymous");
+        if (!name) name = "Anonymous";
+        
+        var socket = null;
+        var msgBox = $("#chatbox textarea");
+        var messages = $("#messages");
+        var authToken = null;
+        var statusDiv = $("#status");
+        
+        $("#chatbox").submit(function () {
+          if (!msgBox.val()) return false;
+          if (!socket) {
+            alert("Error: There is no socket connection.");
+            return false;
+          }
+          
+          var message = {
+            content: msgBox.val(),
+            token: authToken
+          };
+          socket.send(JSON.stringify(message));
+          msgBox.val("");
+          return false;
+        });
+
+        if (!window["WebSocket"]) {
+          alert("Error: Your browser does not support websockets.");
+        } else {
+          socket = new WebSocket("ws://" + window.location.host + "/room?name=" + encodeURIComponent(name));
+          
+          socket.onopen = function() {
+            statusDiv.text("Connected. Waiting for authentication...");
+          };
+          
+          socket.onclose = function () {
+            statusDiv.text("Disconnected");
+            alert("Connection has been closed.");
+          };
+          
+          socket.onerror = function(error) {
+            statusDiv.text("Error: " + error);
+            console.error("WebSocket error:", error);
+          };
+          
+          socket.onmessage = function (e) {
+            var data = JSON.parse(e.data);
+            
+            // Если это auth-ответ (содержит поле token)
+            if (data.token) {
+              authToken = data.token;
+              statusDiv.text("Authenticated as: " + data.name);
+              messages.append($("<li class='system'>").text("[System] You are connected as: " + data.name + " (Token: " + data.token.substring(0, 8) + "...)"));
+            } 
+            // Обычное сообщение
+            else if (data.name && data.content) {
+              messages.append($("<li>").text(data.name + ": " + data.content));
+            }
+            // Ошибка
+            else if (data.error) {
+              messages.append($("<li class='system'>").text("[Error] " + data.error));
+            }
+            
+            // Прокрутка вниз
+            messages.scrollTop(messages[0].scrollHeight);
+          };
+        }
+      });
+    </script>
+  </body>
+</html>
